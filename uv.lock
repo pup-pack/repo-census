@@ -480,6 +480,7 @@ name = "repo-census"
 source = { editable = "." }
 default-groups = "all"
 dependencies = [
+    { name = "certifi" },
     { name = "httpx" },
     { name = "pup-core" },
 ]
@@ -498,6 +499,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi", specifier = ">=2026.10.19" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pup-core", specifier = ">=0.7.0" },
 ]

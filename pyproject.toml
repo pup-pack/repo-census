@@ -82,6 +82,7 @@ keywords = [
 # REQ: Keep runtime dependencies minimal and focused on essential functionality.
 
 dependencies = [
+    "certifi>=2026.10.19",
     "httpx>=0.28.1",
     "pup-core>=0.7.0",
 ]
