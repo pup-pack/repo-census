@@ -1,51 +1,46 @@
-# AGENTS.md
+# .\AGENTS.md (ALL-PY-REPOS)
 
-## Purpose
+## WHY
 
-These are standing instructions for Codex and
-other coding agents working in this repository.
+This repository uses a uniform, reproducible Python workflow
+based on `uv` and `pyproject.toml`.
 
-## Project Rules
+These instructions exist to prevent tool drift, especially accidental use of
+`pip` commands or OS-specific workflows.
 
-- Use `uv` for Python environment and dependency management.
-- Target the version of Python listed in .python-version.
-- Use a `src/` project layout.
-- Prefer deterministic Python code over LLM reasoning
-  for collection, calculation, classification, and reporting.
-- Do not clone repositories being measured.
-- Do not modify repositories being measured.
-- Preserve historical census observations rather than replacing prior records.
-- Keep external side effects explicit and limited.
-- Add or update tests for implemented behavior.
-- Keep implementation readable and maintainable.
-- Document important architectural decisions.
+## Python Workflow Requirements
 
-## Validation
+Use `uv` for Python environment, dependency, and run commands.
+Do not recommend or use `pip install` as the primary workflow.
+This repository targets a specific Python version pinned through `uv`.
+Use repository-defined dependency groups rather than inventing ad hoc install
+commands.
 
-Before finishing a coding task,
-keep the dependencies updated and
-run the project's available validation commands.
+## Common Commands
 
-Expected update and validation will include:
+Read README.md for common commands and follow that approach.
+
+## Python Style
+
+Follow the repository Ruff configuration.
+Do not replace the configured lint policy with generic Ruff defaults.
+Do not suggest broad rule removals unless a specific rule is creating confirmed
+bad results for this repository.
+
+## Personal Configuration for ChatGPT/Codex
+
+Codex supports a user-level AGENTS.md that applies across repositories.
+
+Default locations:
+
+- Windows: `%USERPROFILE%\.codex\AGENTS.md`
+- macOS and Linux: `~/.codex/AGENTS.md`
+
+Open this file for editing in VS Code from PowerShell, Bash, or Zsh:
 
 ```shell
-uv python install
-uv lock --upgrade
-uv sync
-
-uv run ruff check .
-uv run ty check
-uv run pytest
+code "$HOME/.codex/AGENTS.md"
 ```
 
-If a required validation tool is not yet configured,
-report that clearly rather than inventing a substitute.
-
-## Scope
-
-This repository may read metadata and
-traffic information from GitHub.
-
-It must not write to, clone, or
-otherwise modify monitored repositories
-unless a future task explicitly changes that policy.
+This personal file is stored outside project repositories and is not
+shared with other contributors.

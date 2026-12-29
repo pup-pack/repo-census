@@ -4,29 +4,49 @@ from typing import Any
 import httpx
 import pytest
 
-from repo_census.constants import ORGANIZATION_ALLOWLIST
+from repo_census.constants import CensusConfig
 from repo_census.github import GitHubClient, GitHubError
 from repo_census.models import Repository
 
 
-def client(handler: Any) -> GitHubClient:
-    return GitHubClient("secret", transport=httpx.MockTransport(handler))
+def client(
+    handler: Any,
+    *,
+    config: CensusConfig | None = None,
+    login: str = "denisecase",
+) -> GitHubClient:
+    if config is None:
+        config = CensusConfig()
 
+    def route(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/user":
+            return httpx.Response(200, json={"login": login})
+        return handler(request)
 
-def test_organization_allowlist_is_exact() -> None:
-    assert ORGANIZATION_ALLOWLIST == (
-        "aauw-ely", "adaptive-interfaces", "analytics-toolworks", "applied-models",
-        "civic-interconnect", "composable-data", "denisecase-org", "ely-has-pride",
-        "ely-monday", "elytc", "genealogy-clusiau", "genealogy-hall",
-        "genealogy-johnson", "genealogy-kokkinen", "humanity-lab",
-        "kapsch-genealogy", "mn-area35-d08", "pup-pack", "structural-explainability",
-        "toy-gpt", "wmnlp-materials",
+    return GitHubClient(
+        "secret",
+        config=config,
+        transport=httpx.MockTransport(route),
     )
 
 
-def test_verify_identity_requires_denisecase() -> None:
-    github = client(lambda request: httpx.Response(200, json={"login": "someone-else"}))
-    with pytest.raises(GitHubError, match="expected 'denisecase'"):
+def test_configured_owners() -> None:
+    config = CensusConfig(
+        owner="example-user",
+        organizations=("example-org", "EXAMPLE-ORG"),
+    )
+
+    assert config.owners("example-user") == ("example-user", "example-org")
+
+
+def test_verify_identity_respects_configuration() -> None:
+    github = client(
+        lambda request: httpx.Response(404),
+        login="someone-else",
+        config=CensusConfig(owner="example-user"),
+    )
+
+    with pytest.raises(GitHubError, match="expected 'example-user'"):
         github.verify_identity()
 
 
@@ -39,12 +59,15 @@ def test_repository_discovery_uses_only_configured_endpoints(
         requests.append(request)
         return httpx.Response(200, json=[repository_payload])
 
-    github = client(handler)
+    github = client(
+        handler,
+        config=CensusConfig(organizations=("example-org",)),
+    )
     assert github.repositories_for_owner("denisecase")[0].permission_role == "admin"
-    github.repositories_for_owner(ORGANIZATION_ALLOWLIST[0])
+    github.repositories_for_owner("example-org")
     assert requests[0].url.path == "/user/repos"
     assert requests[0].url.params["affiliation"] == "owner"
-    assert requests[1].url.path == f"/orgs/{ORGANIZATION_ALLOWLIST[0]}/repos"
+    assert requests[1].url.path == "/orgs/example-org/repos"
     with pytest.raises(ValueError, match="not configured"):
         github.repositories_for_owner("unlisted-org")
 
@@ -70,16 +93,23 @@ def test_commits_are_filtered_by_author_and_default_branch(
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, json=[{
-            "sha": "abc",
-            "author": {"login": "denisecase"},
-            "commit": {
-                "author": {"date": "2026-08-01T00:00:00Z"},
-                "committer": {"date": "2026-08-01T01:00:00Z"},
-            },
-        }])
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "sha": "abc",
+                    "author": {"login": "denisecase"},
+                    "commit": {
+                        "author": {"date": "2026-08-01T00:00:00Z"},
+                        "committer": {"date": "2026-08-01T01:00:00Z"},
+                    },
+                }
+            ],
+        )
 
-    commits = list(client(handler).commits(repository, since=datetime(2026, 1, 1, tzinfo=UTC)))
+    commits = list(
+        client(handler).commits(repository, since=datetime(2026, 1, 1, tzinfo=UTC))
+    )
     assert commits[0].sha == "abc"
     assert seen[0].url.params["author"] == "denisecase"
     assert seen[0].url.params["sha"] == "main"
@@ -87,28 +117,40 @@ def test_commits_are_filtered_by_author_and_default_branch(
 
 def test_empty_repository_has_no_commits(repository: Repository) -> None:
     github = client(
-        lambda request: httpx.Response(409, json={"message": "Git Repository is empty."})
+        lambda request: httpx.Response(
+            409, json={"message": "Git Repository is empty."}
+        )
     )
-    assert list(github.commits(repository, since=datetime(2026, 1, 1, tzinfo=UTC))) == []
+    assert (
+        list(github.commits(repository, since=datetime(2026, 1, 1, tzinfo=UTC))) == []
+    )
 
 
 def test_traffic_preserves_aggregate_and_daily_values(repository: Repository) -> None:
-    github = client(lambda request: httpx.Response(200, json={
-        "count": 10,
-        "uniques": 7,
-        "views": [
-            {"timestamp": "2026-08-17T00:00:00Z", "count": 6, "uniques": 5},
-            {"timestamp": "2026-08-18T00:00:00Z", "count": 4, "uniques": 4},
-        ],
-    }))
+    github = client(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "count": 10,
+                "uniques": 7,
+                "views": [
+                    {"timestamp": "2026-08-17T00:00:00Z", "count": 6, "uniques": 5},
+                    {"timestamp": "2026-08-18T00:00:00Z", "count": 4, "uniques": 4},
+                ],
+            },
+        )
+    )
     result = github.traffic(repository, "views")
     assert result.aggregate_count == 10
     assert result.aggregate_uniques == 7
-    assert sum(day.uniques for day in result.days) == 9  # Deliberately differs from aggregate.
+    assert (
+        sum(day.uniques for day in result.days) == 9
+    )  # Deliberately differs from aggregate.
 
 
 @pytest.mark.parametrize(
-    ("status_code", "status"), [(403, "forbidden"), (404, "unavailable"), (422, "unavailable")]
+    ("status_code", "status"),
+    [(403, "forbidden"), (404, "unavailable"), (422, "unavailable")],
 )
 def test_traffic_permission_states(
     repository: Repository, status_code: int, status: str

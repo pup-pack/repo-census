@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from repo_census.collector import Collector
-from repo_census.constants import DEFAULT_OWNERS
 from repo_census.github import GitHubError
 from repo_census.models import Commit, PullRequestResult, Repository, TrafficResult
 from repo_census.persistence import CensusStore
@@ -16,8 +15,11 @@ class FakeGitHub:
         self.repository = repository
         self.since: list[datetime] = []
 
-    def verify_identity(self) -> None:
-        return None
+    def verify_identity(self) -> str:
+        return "denisecase"
+
+    def configured_owners(self) -> tuple[str, ...]:
+        return ("denisecase", "example-org")
 
     def repositories_for_owner(self, owner: str) -> list[Repository]:
         if owner == "broken-org":
@@ -67,25 +69,48 @@ def test_collector_keeps_repository_when_traffic_is_forbidden(
     github = FakeGitHub(repository)
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     with CensusStore(tmp_path / "census.db") as store:
-        run = Collector(github, store, clock=lambda: now).collect(owners=("denisecase",))
-        assert store.connection.execute("SELECT status FROM collection_runs WHERE id=?", (run,)).fetchone()[0] == "successful"
-        assert store.connection.execute("SELECT COUNT(*) FROM repositories").fetchone()[0] == 1
-        statuses = [row[0] for row in store.connection.execute(
-            "SELECT status FROM traffic_collection_results ORDER BY kind"
-        )]
+        run = Collector(github, store, clock=lambda: now).collect(
+            owners=("denisecase",)
+        )
+        assert (
+            store.connection.execute(
+                "SELECT status FROM collection_runs WHERE id=?", (run,)
+            ).fetchone()[0]
+            == "successful"
+        )
+        assert (
+            store.connection.execute("SELECT COUNT(*) FROM repositories").fetchone()[0]
+            == 1
+        )
+        statuses = [
+            row[0]
+            for row in store.connection.execute(
+                "SELECT status FROM traffic_collection_results ORDER BY kind"
+            )
+        ]
         assert statuses == ["forbidden", "forbidden"]
 
 
-def test_owner_failure_produces_partial_run(tmp_path: Path, repository: Repository) -> None:
+def test_owner_failure_produces_partial_run(
+    tmp_path: Path, repository: Repository
+) -> None:
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     with CensusStore(tmp_path / "census.db") as store:
         run = Collector(FakeGitHub(repository), store, clock=lambda: now).collect(
             owners=("denisecase", "broken-org")
         )
-        assert store.connection.execute("SELECT status FROM collection_runs WHERE id=?", (run,)).fetchone()[0] == "partial"
-        assert store.connection.execute(
-            "SELECT error FROM owner_collection_results WHERE owner_login='broken-org'"
-        ).fetchone()[0] == "owner unavailable"
+        assert (
+            store.connection.execute(
+                "SELECT status FROM collection_runs WHERE id=?", (run,)
+            ).fetchone()[0]
+            == "partial"
+        )
+        assert (
+            store.connection.execute(
+                "SELECT error FROM owner_collection_results WHERE owner_login='broken-org'"
+            ).fetchone()[0]
+            == "owner unavailable"
+        )
 
 
 def test_default_collection_traverses_exact_configured_owners(
@@ -95,9 +120,7 @@ def test_default_collection_traverses_exact_configured_owners(
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     with CensusStore(tmp_path / "census.db") as store:
         Collector(github, store, clock=lambda: now).collect()
-    assert tuple(github.owners) == DEFAULT_OWNERS
-    assert len(github.owners) == 22
-    assert len(set(github.owners)) == 22
+    assert tuple(github.owners) == github.configured_owners()
 
 
 def test_incremental_collection_uses_successful_baseline_with_overlap(
@@ -125,37 +148,61 @@ def test_owner_failure_does_not_prevent_later_owner(
         )
         result = store.connection.execute(
             "SELECT status FROM owner_collection_results "
-            "WHERE run_id=? AND owner_login='denisecase'", (run,)
+            "WHERE run_id=? AND owner_login='denisecase'",
+            (run,),
         ).fetchone()
         assert result["status"] == "successful"
-        assert store.connection.execute(
-            "SELECT COUNT(*) FROM repository_observations WHERE run_id=?", (run,)
-        ).fetchone()[0] == 1
+        assert (
+            store.connection.execute(
+                "SELECT COUNT(*) FROM repository_observations WHERE run_id=?", (run,)
+            ).fetchone()[0]
+            == 1
+        )
 
 
 def test_repository_failure_does_not_prevent_later_repository(
     tmp_path: Path, repository_payload: dict[str, object]
 ) -> None:
-    broken_payload = {**repository_payload, "id": 201, "name": "broken", "full_name": "denisecase/broken"}
-    good_payload = {**repository_payload, "id": 202, "name": "good", "full_name": "denisecase/good"}
-    github = RepositoryFailureGitHub([
-        Repository.from_api(broken_payload), Repository.from_api(good_payload)
-    ])
+    broken_payload = {
+        **repository_payload,
+        "id": 201,
+        "name": "broken",
+        "full_name": "denisecase/broken",
+    }
+    good_payload = {
+        **repository_payload,
+        "id": 202,
+        "name": "good",
+        "full_name": "denisecase/good",
+    }
+    github = RepositoryFailureGitHub(
+        [Repository.from_api(broken_payload), Repository.from_api(good_payload)]
+    )
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     with CensusStore(tmp_path / "census.db") as store:
-        run = Collector(github, store, clock=lambda: now).collect(owners=("denisecase",))
-        statuses = [row["commit_status"] for row in store.connection.execute(
-            "SELECT commit_status FROM repository_observations WHERE run_id=? ORDER BY repository_id",
-            (run,),
-        )]
-        assert store.connection.execute(
-            "SELECT status FROM collection_runs WHERE id=?", (run,)
-        ).fetchone()[0] == "partial"
+        run = Collector(github, store, clock=lambda: now).collect(
+            owners=("denisecase",)
+        )
+        statuses = [
+            row["commit_status"]
+            for row in store.connection.execute(
+                "SELECT commit_status FROM repository_observations WHERE run_id=? ORDER BY repository_id",
+                (run,),
+            )
+        ]
+        assert (
+            store.connection.execute(
+                "SELECT status FROM collection_runs WHERE id=?", (run,)
+            ).fetchone()[0]
+            == "partial"
+        )
     assert statuses == ["error", "available"]
     assert github.commit_attempts == ["denisecase/broken", "denisecase/good"]
 
 
-def test_traffic_error_causes_partial_run(tmp_path: Path, repository: Repository) -> None:
+def test_traffic_error_causes_partial_run(
+    tmp_path: Path, repository: Repository
+) -> None:
     class TrafficErrorGitHub(FakeGitHub):
         def traffic(self, repository: Repository, kind: str) -> TrafficResult:
             if kind == "views":
@@ -167,23 +214,34 @@ def test_traffic_error_causes_partial_run(tmp_path: Path, repository: Repository
         run = Collector(
             TrafficErrorGitHub(repository), store, clock=lambda: now
         ).collect(owners=("denisecase",))
-        assert store.connection.execute(
-            "SELECT status FROM collection_runs WHERE id=?", (run,)
-        ).fetchone()[0] == "partial"
+        assert (
+            store.connection.execute(
+                "SELECT status FROM collection_runs WHERE id=?", (run,)
+            ).fetchone()[0]
+            == "partial"
+        )
 
 
 def test_pull_request_failure_is_partial_and_does_not_stop_later_repository(
     tmp_path: Path, repository_payload: dict[str, object]
 ) -> None:
     repositories = [
-        Repository.from_api({
-            **repository_payload, "id": 501, "name": "broken",
-            "full_name": "denisecase/broken",
-        }),
-        Repository.from_api({
-            **repository_payload, "id": 502, "name": "good",
-            "full_name": "denisecase/good",
-        }),
+        Repository.from_api(
+            {
+                **repository_payload,
+                "id": 501,
+                "name": "broken",
+                "full_name": "denisecase/broken",
+            }
+        ),
+        Repository.from_api(
+            {
+                **repository_payload,
+                "id": 502,
+                "name": "good",
+                "full_name": "denisecase/good",
+            }
+        ),
     ]
 
     class PullRequestFailureGitHub(RepositoryFailureGitHub):
@@ -197,10 +255,13 @@ def test_pull_request_failure_is_partial_and_does_not_stop_later_repository(
         run = Collector(
             PullRequestFailureGitHub(repositories), store, clock=lambda: now
         ).collect(owners=("denisecase",))
-        results = list(store.connection.execute(
-            "SELECT status,open_count FROM pull_request_collection_results "
-            "WHERE run_id=? ORDER BY repository_id", (run,)
-        ))
+        results = list(
+            store.connection.execute(
+                "SELECT status,open_count FROM pull_request_collection_results "
+                "WHERE run_id=? ORDER BY repository_id",
+                (run,),
+            )
+        )
         run_status = store.connection.execute(
             "SELECT status FROM collection_runs WHERE id=?", (run,)
         ).fetchone()[0]
@@ -243,9 +304,13 @@ def test_repository_name_pattern_filter(
         run = Collector(github, store, clock=lambda: now).collect(
             owners=("denisecase",), repo_pattern=repo_pattern
         )
-        names = [row["name"] for row in store.connection.execute(
-            "SELECT name FROM repository_observations WHERE run_id=? ORDER BY name", (run,)
-        )]
+        names = [
+            row["name"]
+            for row in store.connection.execute(
+                "SELECT name FROM repository_observations WHERE run_id=? ORDER BY name",
+                (run,),
+            )
+        ]
         stored_pattern = store.connection.execute(
             "SELECT repo_pattern FROM collection_runs WHERE id=?", (run,)
         ).fetchone()[0]

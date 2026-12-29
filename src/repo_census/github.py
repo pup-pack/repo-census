@@ -1,4 +1,4 @@
-"""Read-only GitHub REST API client."""
+"""github.py - Read-only GitHub REST API client."""
 
 from collections.abc import Iterator
 from datetime import datetime
@@ -6,7 +6,7 @@ from typing import Any, Self
 
 import httpx
 
-from .constants import AUTHENTICATED_OWNER, ORGANIZATION_ALLOWLIST
+from .constants import CensusConfig
 from .models import (
     Commit,
     PullRequest,
@@ -28,9 +28,13 @@ class GitHubClient:
         self,
         token: str,
         *,
+        config: CensusConfig | None = None,
         transport: httpx.BaseTransport | None = None,
         base_url: str = "https://api.github.com",
     ) -> None:
+        """Initialize the GitHub client with the given token and optional transport and base URL."""
+        self.config = config if config is not None else CensusConfig()
+        self._login: str | None = None
         self._client = httpx.Client(
             base_url=base_url,
             headers={
@@ -44,44 +48,66 @@ class GitHubClient:
         )
 
     def close(self) -> None:
+        """Close the underlying HTTP client."""
         self._client.close()
 
     def __enter__(self) -> Self:
+        """Enter the context manager for the GitHub client."""
         return self
 
     def __exit__(self, *_args: object) -> None:
+        """Exit the context manager for the GitHub client, closing it."""
         self.close()
 
     def authenticated_login(self) -> str:
-        data = self._get_json("/user")
-        return str(data["login"])
+        """Return the authenticated account, caching the result."""
+        login = self._login
+        if login is None:
+            data = self._get_json("/user")
+            login = data.get("login")
+            if not isinstance(login, str) or not login:
+                raise GitHubError("GitHub did not return an authenticated login")
+            self._login = login
+        return login
 
-    def verify_identity(self) -> None:
+    def verify_identity(self) -> str:
+        """Verify the configured account when one is specified."""
         login = self.authenticated_login()
-        if login.casefold() != AUTHENTICATED_OWNER.casefold():
+        expected = self.config.owner
+        if expected is not None and login.casefold() != expected.casefold():
             raise GitHubError(
-                f"GITHUB_TOKEN authenticates as {login!r}; expected {AUTHENTICATED_OWNER!r}"
+                f"GITHUB_TOKEN authenticates as {login!r}; expected {expected!r}"
             )
+        return login
+
+    def configured_owners(self) -> tuple[str, ...]:
+        """Return the authenticated owner and configured organizations."""
+        return self.config.owners(self.verify_identity())
 
     def repositories_for_owner(self, owner: str) -> list[Repository]:
-        if owner == AUTHENTICATED_OWNER:
-            values = self._paginate("/user/repos", {"affiliation": "owner", "sort": "full_name"})
-        elif owner in ORGANIZATION_ALLOWLIST:
-            values = self._paginate(f"/orgs/{owner}/repos", {"type": "all", "sort": "full_name"})
+        """List repositories for an allowed owner."""
+        login = self.verify_identity()
+        if owner.casefold() == login.casefold():
+            values = self._paginate(
+                "/user/repos", {"affiliation": "owner", "sort": "full_name"}
+            )
+        elif owner.casefold() in {org.casefold() for org in self.config.organizations}:
+            values = self._paginate(
+                f"/orgs/{owner}/repos", {"type": "all", "sort": "full_name"}
+            )
         else:
             raise ValueError(f"owner is not configured: {owner}")
         return [Repository.from_api(value) for value in values]
 
-    def commits(
-        self, repository: Repository, *, since: datetime
-    ) -> Iterator[Commit]:
+    def commits(self, repository: Repository, *, since: datetime) -> Iterator[Commit]:
+        """Return an iterator over commits for the given repository since the specified datetime."""
         if repository.default_branch is None:
             return iter(())
         try:
             values = self._paginate(
                 f"/repos/{repository.full_name}/commits",
                 {
-                    "author": AUTHENTICATED_OWNER,
+                    "author": self.verify_identity(),
                     "sha": repository.default_branch,
                     "since": since.isoformat().replace("+00:00", "Z"),
                 },
@@ -93,6 +119,7 @@ class GitHubClient:
         return (Commit.from_api(value) for value in values)
 
     def traffic(self, repository: Repository, kind: str) -> TrafficResult:
+        """Return traffic statistics for the given repository and kind ('views' or 'clones')."""
         if kind not in {"views", "clones"}:
             raise ValueError(f"unsupported traffic kind: {kind}")
         try:
@@ -102,9 +129,13 @@ class GitHubClient:
         except httpx.HTTPError as exc:
             return TrafficResult(status="error", error=str(exc))
         if response.status_code == 403:
-            return TrafficResult(status="forbidden", error=self._error_message(response))
+            return TrafficResult(
+                status="forbidden", error=self._error_message(response)
+            )
         if response.status_code in {404, 422}:
-            return TrafficResult(status="unavailable", error=self._error_message(response))
+            return TrafficResult(
+                status="unavailable", error=self._error_message(response)
+            )
         try:
             response.raise_for_status()
             data = response.json()
@@ -125,7 +156,9 @@ class GitHubClient:
                 ),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            return TrafficResult(status="error", error=f"invalid traffic response: {exc}")
+            return TrafficResult(
+                status="error", error=f"invalid traffic response: {exc}"
+            )
 
     def open_pull_requests(self, repository: Repository) -> PullRequestResult:
         """Return every open pull request without modifying the repository."""
@@ -152,7 +185,9 @@ class GitHubClient:
         output: list[dict[str, Any]] = []
         page = 1
         while True:
-            response = self._client.get(path, params={**params, "per_page": "100", "page": str(page)})
+            response = self._client.get(
+                path, params={**params, "per_page": "100", "page": str(page)}
+            )
             self._raise_for_status(response)
             values = response.json()
             if not isinstance(values, list):

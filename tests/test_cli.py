@@ -15,9 +15,7 @@ def test_collect_requires_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert main(["collect"]) == 2
 
 
-def test_report_cli_writes_markdown(
-    tmp_path: Path, repository: Repository
-) -> None:
+def test_report_cli_writes_markdown(tmp_path: Path, repository: Repository) -> None:
     database = tmp_path / "census.db"
     with CensusStore(database) as store:
         populate(store, repository)
@@ -28,7 +26,7 @@ def test_report_cli_writes_markdown(
 
 
 def test_collect_cli_accepts_repository_pattern() -> None:
-    args = parser().parse_args([
-        "collect", "--owner", "denisecase", "--repo-pattern", "datafun-*"
-    ])
+    args = parser().parse_args(
+        ["collect", "--owner", "denisecase", "--repo-pattern", "datafun-*"]
+    )
     assert args.repo_pattern == "datafun-*"

@@ -1,0 +1,21 @@
+# ============================================================
+# census.example.toml (Repository census configuration)
+# ============================================================
+# Copy to census.toml and customize as needed.
+#
+# REQ: Optional for collecting historical GitHub observations.
+# WHY: Define the repository owners included in the census.
+#
+# Set GitHub authentication (PowerShell):
+# $env:GITHUB_TOKEN = gh auth token
+#
+# Collect observations:
+# uvx repo-census@latest collect --config census.toml
+#
+# Generate a report:
+# uvx repo-census@latest report --format markdown --output reports/census.md
+
+[collection]
+owner = "denisecase"
+
+organizations = ["pup-pack"]

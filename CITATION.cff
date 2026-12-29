@@ -1,0 +1,55 @@
+# ============================================================
+# CITATION.cff (How to cite this project)
+# ============================================================
+
+# REQ.UNIVERSAL: Professional open projects SHOULD include this file.
+# USAGE: See https://citation-file-format.github.io/ for details.
+
+cff-version: "1.2.0"
+message: "If you use this work, please cite it using the metadata in this file."
+type: software
+
+title: "repo-census"
+
+# Set version and date-released to match latest git tag or release.
+version: "0.1.0"
+date-released: "2026-12-29"
+
+authors:
+  - family-names: Case
+    given-names: Denise M.
+    orcid: "https://orcid.org/0000-0001-6165-7389"
+    affiliation: "Northwest Missouri State University, School of Computer Science and Information Systems, Maryville, MO, USA"
+
+repository-code: "https://github.com/pup-pack/repo-census"
+url: "https://github.com/pup-pack/repo-census"
+
+license: MIT
+
+abstract: >
+  Repository Census (repo-census) is a command-line tool for collecting,
+  preserving, and reporting observations across GitHub repository fleets.
+  It records repository activity, traffic statistics, and open pull requests,
+  preserves historical observations, and generates deterministic reports.
+  Collection is read-only and does not clone or modify monitored repositories.
+  Repository Census is part of PUP Pack (Professional Upkeep of Projects).
+
+keywords:
+  - repository-census
+  - repository-management
+  - repository-inventory
+  - repository-observation
+  - repository-activity
+  - repository-traffic
+  - repository-monitoring
+  - repository-reporting
+  - software-analytics
+  - developer-tooling
+  - github
+  - github-api
+  - python
+  - sqlite
+  - automation
+  - uv
+  - uvx
+  - pup-pack

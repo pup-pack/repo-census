@@ -1,11 +1,11 @@
-"""Append-oriented SQLite persistence for census observations."""
+"""persistence.py - Append-oriented SQLite persistence for census observations."""
 
-import json
-import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import datetime
+import json
 from pathlib import Path
+import sqlite3
 from typing import Self
 
 from .models import Commit, PullRequestResult, Repository, TrafficResult
@@ -140,7 +140,10 @@ CREATE INDEX IF NOT EXISTS ix_open_pull_request_lookup
 
 
 class CensusStore:
+    """Encapsulates access to the census database and provides methods for recording and querying collection runs."""
+
     def __init__(self, path: Path) -> None:
+        """Initialize the census store with the given database path."""
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(path)
@@ -149,13 +152,16 @@ class CensusStore:
         self._migrate()
 
     def close(self) -> None:
+        """Close the database connection."""
         self.connection.close()
 
     def _migrate(self) -> None:
         """Bring pre-acceptance databases forward without discarding observations."""
         columns = {
             str(row["name"])
-            for row in self.connection.execute("PRAGMA table_info(repository_observations)")
+            for row in self.connection.execute(
+                "PRAGMA table_info(repository_observations)"
+            )
         }
         identity_columns = ("owner_login", "name", "full_name", "html_url", "api_url")
         for column in identity_columns:
@@ -175,7 +181,9 @@ class CensusStore:
             for row in self.connection.execute("PRAGMA table_info(collection_runs)")
         }
         if "repo_pattern" not in run_columns:
-            self.connection.execute("ALTER TABLE collection_runs ADD COLUMN repo_pattern TEXT")
+            self.connection.execute(
+                "ALTER TABLE collection_runs ADD COLUMN repo_pattern TEXT"
+            )
         self.connection.execute(
             "INSERT INTO schema_metadata(key,value) VALUES('schema_version','4') "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
@@ -183,13 +191,16 @@ class CensusStore:
         self.connection.commit()
 
     def __enter__(self) -> Self:
+        """Enter the context manager for the census store."""
         return self
 
     def __exit__(self, *_args: object) -> None:
+        """Close the database connection when exiting the context manager."""
         self.close()
 
     @contextmanager
-    def transaction(self) -> Iterator[None]:
+    def transaction(self) -> Generator[None]:
+        """Provide a context manager for a database transaction."""
         try:
             yield
             self.connection.commit()
@@ -204,6 +215,18 @@ class CensusStore:
         lookback_days: int,
         repo_pattern: str | None = None,
     ) -> int:
+        """Start a new collection run and return its ID."""
+        previous = self.connection.execute(
+            "SELECT authenticated_login FROM collection_runs "
+            "WHERE lower(authenticated_login) != lower(?) LIMIT 1",
+            (login,),
+        ).fetchone()
+
+        if previous is not None:
+            raise ValueError(
+                "Census history belongs to a different authenticated account; "
+                "use a separate --database path."
+            )
         cursor = self.connection.execute(
             "INSERT INTO collection_runs"
             "(started_at, status, authenticated_login, lookback_days, repo_pattern) "
@@ -215,7 +238,10 @@ class CensusStore:
             raise RuntimeError("SQLite did not return a collection run ID")
         return cursor.lastrowid
 
-    def finish_run(self, run_id: int, completed_at: str, status: str, error: str | None = None) -> None:
+    def finish_run(
+        self, run_id: int, completed_at: str, status: str, error: str | None = None
+    ) -> None:
+        """Finish a collection run by setting its completion time, status, and optional error."""
         self.connection.execute(
             "UPDATE collection_runs SET completed_at=?, status=?, error=? WHERE id=?",
             (completed_at, status, error, run_id),
@@ -223,15 +249,24 @@ class CensusStore:
         self.connection.commit()
 
     def record_owner(
-        self, run_id: int, owner: str, status: str, count: int = 0, error: str | None = None
+        self,
+        run_id: int,
+        owner: str,
+        status: str,
+        count: int = 0,
+        error: str | None = None,
     ) -> None:
+        """Record the results of an owner collection for a collection run."""
         self.connection.execute(
             "INSERT INTO owner_collection_results"
             "(run_id, owner_login, status, repository_count, error) VALUES (?, ?, ?, ?, ?)",
             (run_id, owner, status, count, error),
         )
 
-    def record_repository(self, run_id: int, observed_at: str, repository: Repository) -> None:
+    def record_repository(
+        self, run_id: int, observed_at: str, repository: Repository
+    ) -> None:
+        """Record a repository observation for a collection run."""
         self.connection.execute(
             """INSERT INTO repositories(
                 github_id,node_id,owner_id,owner_login,owner_type,name,full_name,html_url,api_url
@@ -242,9 +277,15 @@ class CensusStore:
                 name=excluded.name, full_name=excluded.full_name,
                 html_url=excluded.html_url, api_url=excluded.api_url""",
             (
-                repository.github_id, repository.node_id, repository.owner_id,
-                repository.owner_login, repository.owner_type, repository.name,
-                repository.full_name, repository.html_url, repository.api_url,
+                repository.github_id,
+                repository.node_id,
+                repository.owner_id,
+                repository.owner_login,
+                repository.owner_type,
+                repository.name,
+                repository.full_name,
+                repository.html_url,
+                repository.api_url,
             ),
         )
         self.connection.execute(
@@ -254,23 +295,47 @@ class CensusStore:
                 updated_at,pushed_at,permission_role,permissions_json,commit_status
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')""",
             (
-                run_id, repository.github_id, observed_at, repository.owner_login,
-                repository.name, repository.full_name, repository.html_url, repository.api_url,
+                run_id,
+                repository.github_id,
+                observed_at,
+                repository.owner_login,
+                repository.name,
+                repository.full_name,
+                repository.html_url,
+                repository.api_url,
                 repository.visibility,
-                repository.is_private, repository.is_archived, repository.is_disabled,
-                repository.is_fork, repository.default_branch, repository.created_at,
-                repository.updated_at, repository.pushed_at, repository.permission_role,
-                json.dumps(repository.permissions, sort_keys=True) if repository.permissions else None,
+                repository.is_private,
+                repository.is_archived,
+                repository.is_disabled,
+                repository.is_fork,
+                repository.default_branch,
+                repository.created_at,
+                repository.updated_at,
+                repository.pushed_at,
+                repository.permission_role,
+                json.dumps(repository.permissions, sort_keys=True)
+                if repository.permissions
+                else None,
             ),
         )
 
-    def record_commits(self, run_id: int, repository_id: int, commits: Iterator[Commit]) -> None:
+    def record_commits(
+        self, run_id: int, repository_id: int, commits: Iterator[Commit]
+    ) -> None:
+        """Record commits for a repository in a collection run."""
         self.connection.executemany(
             """INSERT OR IGNORE INTO maintainer_commits(
                 repository_id,sha,author_login,authored_at,committed_at,first_observed_run_id
             ) VALUES (?,?,?,?,?,?)""",
             (
-                (repository_id, item.sha, item.author_login, item.authored_at, item.committed_at, run_id)
+                (
+                    repository_id,
+                    item.sha,
+                    item.author_login,
+                    item.authored_at,
+                    item.committed_at,
+                    run_id,
+                )
                 for item in commits
             ),
         )
@@ -278,6 +343,7 @@ class CensusStore:
     def set_commit_result(
         self, run_id: int, repository_id: int, status: str, error: str | None = None
     ) -> None:
+        """Set the commit result for a repository in a collection run."""
         self.connection.execute(
             "UPDATE repository_observations SET commit_status=?, commit_error=? "
             "WHERE run_id=? AND repository_id=?",
@@ -292,13 +358,20 @@ class CensusStore:
         observed_at: str,
         result: TrafficResult,
     ) -> None:
+        """Record the results of a traffic collection for a repository."""
         cursor = self.connection.execute(
             """INSERT INTO traffic_collection_results(
                 run_id,repository_id,kind,observed_at,status,aggregate_count,aggregate_uniques,error
             ) VALUES (?,?,?,?,?,?,?,?)""",
             (
-                run_id, repository_id, kind, observed_at, result.status,
-                result.aggregate_count, result.aggregate_uniques, result.error,
+                run_id,
+                repository_id,
+                kind,
+                observed_at,
+                result.status,
+                result.aggregate_count,
+                result.aggregate_uniques,
+                result.error,
             ),
         )
         if cursor.lastrowid is None:
@@ -317,6 +390,7 @@ class CensusStore:
         observed_at: str,
         result: PullRequestResult,
     ) -> None:
+        """Record the results of a pull request collection for a repository."""
         observations = result.pull_requests if result.status == "available" else ()
         open_count = len(observations) if result.status == "available" else None
         cursor = self.connection.execute(
@@ -324,8 +398,12 @@ class CensusStore:
                 run_id,repository_id,observed_at,status,open_count,error
             ) VALUES (?,?,?,?,?,?)""",
             (
-                run_id, repository.github_id, observed_at, result.status,
-                open_count, result.error,
+                run_id,
+                repository.github_id,
+                observed_at,
+                result.status,
+                open_count,
+                result.error,
             ),
         )
         if cursor.lastrowid is None:
@@ -338,15 +416,25 @@ class CensusStore:
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 (
-                    result_id, repository.github_id, repository.owner_login, repository.name,
-                    item.number, item.title, item.author_login, item.html_url, item.created_at,
-                    item.updated_at, item.is_draft, item.is_dependabot,
+                    result_id,
+                    repository.github_id,
+                    repository.owner_login,
+                    repository.name,
+                    item.number,
+                    item.title,
+                    item.author_login,
+                    item.html_url,
+                    item.created_at,
+                    item.updated_at,
+                    item.is_draft,
+                    item.is_dependabot,
                 )
                 for item in observations
             ),
         )
 
     def last_successful_started_at(self) -> datetime | None:
+        """Return the start time of the last successful collection run, or None if none exists."""
         row = self.connection.execute(
             "SELECT started_at FROM collection_runs WHERE status='successful' "
             "ORDER BY id DESC LIMIT 1"

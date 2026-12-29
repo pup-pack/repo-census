@@ -1,25 +1,29 @@
-"""Deterministic census report generation."""
+"""reporting.py - Deterministic census report generation."""
 
+from datetime import datetime, timedelta
 import json
 import sqlite3
-from datetime import datetime, timedelta
 from typing import Any
 
 from .persistence import CensusStore
 
 
 def build_report(store: CensusStore) -> dict[str, Any]:
+    """Build a deterministic census report from the given store."""
     run = store.connection.execute(
         "SELECT * FROM collection_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1"
     ).fetchone()
     if run is None:
         raise ValueError("the census database has no completed collection runs")
     reference = datetime.fromisoformat(str(run["completed_at"]))
-    owner_results = [dict(row) for row in store.connection.execute(
-        "SELECT owner_login, status, repository_count, error "
-        "FROM owner_collection_results WHERE run_id=? ORDER BY owner_login",
-        (run["id"],),
-    )]
+    owner_results = [
+        dict(row)
+        for row in store.connection.execute(
+            "SELECT owner_login, status, repository_count, error "
+            "FROM owner_collection_results WHERE run_id=? ORDER BY owner_login",
+            (run["id"],),
+        )
+    ]
     repositories: list[dict[str, Any]] = []
     rows = store.connection.execute(
         """SELECT r.github_id, o.* FROM repositories r
@@ -32,7 +36,9 @@ def build_report(store: CensusStore) -> dict[str, Any]:
         repository_id = int(row["github_id"])
         commit_summary = _commit_summary(store.connection, repository_id, reference)
         traffic = {
-            kind: _traffic_for_run(store.connection, repository_id, kind, int(run["id"]))
+            kind: _traffic_for_run(
+                store.connection, repository_id, kind, int(run["id"])
+            )
             for kind in ("views", "clones")
         }
         pull_requests = _pull_requests_for_run(
@@ -56,9 +62,11 @@ def build_report(store: CensusStore) -> dict[str, Any]:
                 "observed_at": row["observed_at"],
                 "permission_role": row["permission_role"],
                 "permissions": json.loads(row["permissions_json"])
-                if row["permissions_json"] else None,
+                if row["permissions_json"]
+                else None,
                 "commit_collection": {
-                    "status": row["commit_status"], "error": row["commit_error"]
+                    "status": row["commit_status"],
+                    "error": row["commit_error"],
                 },
                 "maintainer_activity": commit_summary,
                 "traffic": traffic,
@@ -107,12 +115,16 @@ def _commit_summary(
     ).fetchone()["value"]
     counts: dict[str, int] = {}
     for days in (30, 90, 365):
-        threshold = (reference - timedelta(days=days)).isoformat().replace("+00:00", "Z")
-        counts[f"commits_{days}_days"] = int(connection.execute(
-            "SELECT COUNT(*) AS value FROM maintainer_commits "
-            "WHERE repository_id=? AND committed_at>=?",
-            (repository_id, threshold),
-        ).fetchone()["value"])
+        threshold = (
+            (reference - timedelta(days=days)).isoformat().replace("+00:00", "Z")
+        )
+        counts[f"commits_{days}_days"] = int(
+            connection.execute(
+                "SELECT COUNT(*) AS value FROM maintainer_commits "
+                "WHERE repository_id=? AND committed_at>=?",
+                (repository_id, threshold),
+            ).fetchone()["value"]
+        )
     days_since = None
     if last:
         commit_time = datetime.fromisoformat(str(last))
@@ -130,11 +142,14 @@ def _traffic_for_run(
     ).fetchone()
     if row is None:
         return {"status": "not_collected"}
-    days = [dict(day) for day in connection.execute(
-        "SELECT traffic_at AS date, count, uniques FROM traffic_observations "
-        "WHERE traffic_result_id=? ORDER BY traffic_at",
-        (row["id"],),
-    )]
+    days = [
+        dict(day)
+        for day in connection.execute(
+            "SELECT traffic_at AS date, count, uniques FROM traffic_observations "
+            "WHERE traffic_result_id=? ORDER BY traffic_at",
+            (row["id"],),
+        )
+    ]
     return {
         "status": row["status"],
         "observed_at": row["observed_at"],
@@ -213,10 +228,12 @@ def _pull_request_summary_sort_key(item: dict[str, Any]) -> tuple[int, int, str]
 
 
 def render_json(report: dict[str, Any]) -> str:
+    """Render the census report as a JSON string."""
     return json.dumps(report, indent=2, sort_keys=True) + "\n"
 
 
 def render_markdown(report: dict[str, Any]) -> str:
+    """Render the census report as a Markdown string."""
     run = report["generated_from_run"]
     lines = [
         "# Repository Census",
@@ -233,10 +250,12 @@ def render_markdown(report: dict[str, Any]) -> str:
     summary = report["open_pull_request_summary"]
     lines.extend(["## Open Pull Request Summary", ""])
     if summary:
-        lines.extend([
-            "| Repository | Open PRs | Dependabot | Oldest open PR |",
-            "| --- | ---: | ---: | ---: |",
-        ])
+        lines.extend(
+            [
+                "| Repository | Open PRs | Dependabot | Oldest open PR |",
+                "| --- | ---: | ---: | ---: |",
+            ]
+        )
         for item in summary:
             lines.append(
                 f"| [{item['full_name']}]({item['url']}/pulls) | "
@@ -251,7 +270,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     if failures:
         lines.extend(["## Owner collection warnings", ""])
         for item in failures:
-            lines.append(f"- `{item['owner_login']}`: {item['status']} — {item['error']}")
+            lines.append(
+                f"- `{item['owner_login']}`: {item['status']} — {item['error']}"
+            )
         lines.append("")
     current_owner: str | None = None
     for repository in report["repositories"]:
@@ -259,7 +280,9 @@ def render_markdown(report: dict[str, Any]) -> str:
             current_owner = repository["owner"]
             lines.extend([f"## {current_owner}", ""])
         flags = [
-            flag for flag in ("private", "archived", "disabled", "fork") if repository[flag]
+            flag
+            for flag in ("private", "archived", "disabled", "fork")
+            if repository[flag]
         ]
         suffix = f"; {', '.join(flags)}" if flags else ""
         lines.extend(

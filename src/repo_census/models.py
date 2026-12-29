@@ -1,4 +1,4 @@
-"""Typed values passed between collection, persistence, and reporting."""
+"""models.py - Typed values passed between collection, persistence, and reporting."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,6 +32,7 @@ class Repository:
 
     @classmethod
     def from_api(cls, value: dict[str, Any]) -> Repository:
+        """Create a Repository instance from the GitHub API response."""
         owner = value["owner"]
         raw_permissions = value.get("permissions")
         permissions = None
@@ -51,7 +52,9 @@ class Repository:
             full_name=str(value["full_name"]),
             html_url=str(value["html_url"]),
             api_url=str(value["url"]),
-            visibility=str(value.get("visibility", "private" if value.get("private") else "public")),
+            visibility=str(
+                value.get("visibility", "private" if value.get("private") else "public")
+            ),
             is_private=bool(value.get("private", False)),
             is_archived=bool(value.get("archived", False)),
             is_disabled=bool(value.get("disabled", False)),
@@ -67,6 +70,8 @@ class Repository:
 
 @dataclass(frozen=True)
 class Commit:
+    """A commit in a GitHub repository."""
+
     sha: str
     author_login: str | None
     authored_at: str | None
@@ -74,6 +79,7 @@ class Commit:
 
     @classmethod
     def from_api(cls, value: dict[str, Any]) -> Commit:
+        """Create a Commit instance from the GitHub API response."""
         commit = value["commit"]
         author = value.get("author")
         return cls(
@@ -86,6 +92,8 @@ class Commit:
 
 @dataclass(frozen=True)
 class TrafficDay:
+    """Traffic statistics for a single day."""
+
     timestamp: str
     count: int
     uniques: int
@@ -93,6 +101,8 @@ class TrafficDay:
 
 @dataclass(frozen=True)
 class TrafficResult:
+    """Traffic statistics for a repository."""
+
     status: str
     aggregate_count: int | None = None
     aggregate_uniques: int | None = None
@@ -105,7 +115,7 @@ DEPENDABOT_LOGINS = frozenset({"dependabot[bot]", "dependabot-preview[bot]"})
 
 @dataclass(frozen=True)
 class PullRequest:
-    """An open pull request returned by GitHub."""
+    """An open pull request returned by the GitHub API."""
 
     number: int
     title: str
@@ -118,6 +128,7 @@ class PullRequest:
 
     @classmethod
     def from_api(cls, value: dict[str, Any]) -> PullRequest:
+        """Create a PullRequest instance from the GitHub API response."""
         author = value.get("user")
         author_login = author.get("login") if isinstance(author, dict) else None
         return cls(
