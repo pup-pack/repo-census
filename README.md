@@ -22,7 +22,8 @@ alt="pup logo"
 width="110">
 
 > Observe Git repositories and collect historical GitHub repository data.
-> Part of PUP Pack (Professional Upkeep of Projects).
+
+Part of the PUP Pack (Professional Upkeep of Projects).
 
 ## Purpose
 
@@ -47,6 +48,9 @@ uvx repo-census@latest --root C:\Repos --recursive --output census.md
 
 # view available commands
 uvx repo-census@latest --help
+
+# show the version
+uvx repo-census@latest --version
 ```
 
 Local observation does not require GitHub authentication.
@@ -96,6 +100,10 @@ The default historical database is `data/census.sqlite3`.
 
 [CITATION.cff](https://github.com/pup-pack/repo-census/blob/main/CITATION.cff)
 
+## Contributing
+
+[CONTRIBUTING.md](https://github.com/pup-pack/repo-census/blob/main/CONTRIBUTING.md)
+
 ## Documentation
 
 - [Documentation](https://pup-pack.github.io/repo-census/)
@@ -107,3 +115,7 @@ The default historical database is `data/census.sqlite3`.
 ## License
 
 [MIT](https://github.com/pup-pack/repo-census/blob/main/LICENSE)
+
+## PUP Pack
+
+[Professional Upkeep of Projects (PUP) tools](https://github.com/pup-pack)

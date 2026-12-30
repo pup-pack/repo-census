@@ -9,10 +9,11 @@ putting subjective reasoning in collection code.
 
 ## Collection Boundary
 
-The configured owner set is deliberately closed: the authenticated owner `denisecase` and 21
-named organizations in `constants.py`. The collector does not discover organization membership.
-It calls the authenticated user's owned-repository endpoint and each allowlisted organization's
-repository endpoint, retaining every repository visible to the token.
+The owner set is deliberately closed: the account the token belongs to and any organizations
+named in the TOML configuration file. No account or organization is built in. The collector does
+not discover organization membership. It calls the authenticated user's owned-repository endpoint
+and each configured organization's repository endpoint, retaining every repository visible to the
+token.
 
 Only HTTP `GET` operations are implemented. Version 2 reads the GitHub pull-request endpoint
 with `state=open`. The application has no clone, update, issue, release, pull-request mutation,

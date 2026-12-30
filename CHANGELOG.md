@@ -13,6 +13,29 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ---
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- `--version` option.
+
+### Changed
+
+- Updated to pup-core v0.7.2.
+- Corrected README.md, docs/index.md, docs/usage.md, and docs/architecture.md.
+- Expanded CONTRIBUTING.md and linked it from README.md.
+- Updated `sit.ps1` and `sit.sh` to stop on type errors.
+
+### Fixed
+
+- `collect` explains a configuration file with the wrong structure
+  instead of showing a traceback.
+- `report` explains a missing or empty census database instead of showing a traceback,
+  and no longer creates an empty database.
+- sbom action provides inspectable artifacts
+
+---
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
@@ -98,6 +121,7 @@ for security findings.
 Informational/ignored and some suppressed are fine.
 
 ```shell
+$env:GITHUB_TOKEN = gh auth token
 uvx pup-up@latest --write
 uvx gha-tools@latest autoupdate --pin=all -s specific --write .github/workflows
 uvx zizmor@latest .github/
@@ -128,6 +152,9 @@ uv run python -c "import shutil; from pathlib import Path; shutil.rmtree(Path('d
 
 uv build
 uvx twine check dist/*
+
+# run the built package
+uvx --from (Get-Item dist/*.whl).FullName repo-census --version
 ```
 
 <!-- markdownlint-enable MD013 -->
@@ -150,6 +177,11 @@ git push origin vX.Y.Z
 ### Task 4. Verify Publication
 
 Verify that the GitHub Release and PyPI publication succeeded.
+Confirm that PyPI serves the new version.
+
+```shell
+uvx repo-census@latest --version
+```
 
 ## Release Recovery (Only As Needed)
 
@@ -180,13 +212,14 @@ Use only to correct an erroneous tag, not to retry a failed workflow.
 Do not reuse versions already published to PyPI or archived by Zenodo.
 
 ```shell
-git tag -d vX.Z.Y
-git push origin :refs/tags/vX.Z.Y
+git tag -d vX.Y.Z
+git push origin :refs/tags/vX.Y.Z
 ```
 
 ## Links
 
-[Unreleased]: https://github.com/pup-pack/repo-census/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pup-pack/repo-census/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pup-pack/repo-census/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pup-pack/repo-census/releases/tag/v0.2.0
 [0.1.2]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.2
 [0.1.1]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.1

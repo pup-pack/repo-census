@@ -2,9 +2,13 @@
 
 ## Authentication
 
-Set `GITHUB_TOKEN` to a token authenticated as `denisecase`. The collector verifies the
-authenticated login before creating a collection run. The token is sent only to GitHub and is
-not stored in SQLite or reports.
+Set `GITHUB_TOKEN` to a token for your GitHub account. The census collects for the account the
+token belongs to. When the configuration file names an `owner`, the collector verifies that the
+token belongs to that account before creating a collection run. The token is sent only to GitHub
+and is not stored in SQLite or reports.
+
+Each database holds the history of one account. To collect for another account, use a separate
+`--database` path.
 
 Repository metadata, commits, and open pull requests require read access. GitHub's traffic
 endpoints generally require push access. A repository remains in the census when traffic or
@@ -14,15 +18,24 @@ availability result.
 ## Collect
 
 ```powershell
-uv run repo-census collect
-uv run repo-census collect --database data/census.sqlite3 --lookback-days 365
-uv run repo-census collect --owner denisecase --owner toy-gpt
-uv run repo-census collect --owner denisecase --repo-pattern "datafun-*"
+uvx repo-census@latest collect
+uvx repo-census@latest collect --config census.toml
+uvx repo-census@latest collect --database data/census.sqlite3 --lookback-days 365
+uvx repo-census@latest collect --config census.toml --owner your-account --owner your-organization
+uvx repo-census@latest collect --owner your-account --repo-pattern "project-*"
 ```
 
-Without `--owner`, collection uses the complete explicit allowlist: `denisecase` and the 21
-configured organizations. The option only selects from that allowlist; it cannot introduce an
-unconfigured organization.
+Without a configuration file, collection covers the repositories owned by the authenticated
+account. To include organizations, list them in a TOML file and pass it with `--config`:
+
+```toml
+[collection]
+owner = "your-account" # Optional: stop if the token belongs to another account.
+organizations = ["your-organization"]
+```
+
+Without `--owner`, collection covers the authenticated account and every configured organization.
+The option only selects from those owners; it cannot introduce an unconfigured organization.
 
 `--repo-pattern` applies a deterministic, case-sensitive shell-style pattern to repository names
 after each owner has been discovered. It does not match owner/full-name strings. Omitting the
@@ -36,7 +49,7 @@ one-day overlap, while still respecting the requested maximum lookback. A run li
 or `--repo-pattern` therefore never causes a later full run to skip commits. After an owner is added,
 the next full run uses the full lookback. Commits are deduplicated by repository and SHA.
 
-For every included repository, Version 2 also reads all pages of GitHub's pull-request endpoint
+For every included repository, the census also reads all pages of GitHub's pull-request endpoint
 with `state=open`. This is strictly read-only: the application cannot approve, merge, close,
 comment on, review, or otherwise modify a pull request. A failure for one repository is recorded
 and collection continues with the remaining repositories.
@@ -45,17 +58,18 @@ Dependabot is identified only by case-insensitive exact GitHub author login
 (`dependabot[bot]` or legacy `dependabot-preview[bot]`). The title is never used for
 classification, and the actual author login is retained.
 
-For Version 1, "maintainer activity" has a precise API-level meaning:
+"Maintainer activity" has a precise API-level meaning:
 
-- A commit counts when GitHub's response names `denisecase` in `author.login`.
+- A commit counts when GitHub's response names the authenticated account in `author.login`.
 - The query is restricted to the repository's current default branch. Work that exists only on
   another branch is not included.
 - The query does not use GitHub's `author` filter. That filter left out commits whose email has the
-  form `ID+denisecase@users.noreply.github.com`, although GitHub names `denisecase` as their author.
-- The author counts, not the committer. A commit authored by `denisecase` may count even when another identity committed it; merely committing or merging a
-  commit authored by someone else does not make it a `denisecase` author commit.
+  form `ID+login@users.noreply.github.com`, although GitHub names that account as their author.
+- The author counts, not the committer. A commit you authored may count even when another
+  identity committed it; merely committing or merging a commit authored by someone else does not
+  make you its author.
 - GitHub may associate an author email with the account. Commits made with an email GitHub does
-  not associate with `denisecase` may be absent.
+  not associate with the account may be absent.
 - Reports place commits in the 30-, 90-, and 365-day windows using the commit's `committed_at`
   timestamp, not its authored timestamp.
 
@@ -65,8 +79,8 @@ the author that GitHub names for the commit, not who clicked merge or initiated 
 ## Report
 
 ```powershell
-uv run repo-census report --format markdown
-uv run repo-census report --format json --output reports/census.json
+uvx repo-census@latest report --format markdown
+uvx repo-census@latest report --format json --output reports/census.json
 ```
 
 Markdown and JSON are generated deterministically from SQLite. Reports group repositories by
@@ -119,7 +133,7 @@ do not create collection-run records.
 - GitHub traffic covers a rolling window, currently limited by GitHub rather than this project.
 - Private repositories and traffic are visible only when allowed by the token.
 - The commits API associates commits with the requested GitHub author identity. Unlinked commit
-  email identities may not be attributed to `denisecase`.
-- Version 2 collects only open pull requests. It does not collect issues, closed pull requests,
+  email identities may not be attributed to the account.
+- The census collects only open pull requests. It does not collect issues, closed pull requests,
   reviews, comments, workflows, security alerts, releases, popular paths, or popular referrers,
   and it does not classify repository maintenance health.

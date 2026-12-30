@@ -1,6 +1,7 @@
 """cli.py -Command-line interface for repository census."""
 
 import argparse
+from importlib.metadata import version
 import os
 from pathlib import Path
 import sys
@@ -24,6 +25,11 @@ def parser() -> argparse.ArgumentParser:
         description="Observe Git repositories and collect historical GitHub census data.",
     )
 
+    result.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {version('repo-census')}",
+    )
     result.add_argument(
         "--root",
         type=Path,
@@ -97,8 +103,21 @@ def main(argv: list[str] | None = None, *, stdout: TextIO = sys.stdout) -> int:
     if args.command == "collect":
         return _collect(args, cli, stdout)
 
-    with CensusStore(args.database) as store:
-        report = build_report(store)
+    # WHY: Opening a missing database would create an empty one.
+    if not args.database.is_file():
+        print(
+            f"error: census database not found: {args.database} "
+            "(run repo-census collect first)",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        with CensusStore(args.database) as store:
+            report = build_report(store)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
     rendered = render_json(report) if args.format == "json" else render_markdown(report)
     _write_report(rendered, args.output, stdout)
@@ -140,7 +159,7 @@ def _collect(
 
     try:
         config = load_config(args.config)
-    except (OSError, ValueError) as exc:
+    except (OSError, TypeError, ValueError) as exc:
         cli.error(str(exc))
 
     with GitHubClient(token, config=config) as github:

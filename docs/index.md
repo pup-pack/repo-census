@@ -20,14 +20,14 @@ Collection is read-only with respect to monitored repositories.
 ## Take a Census
 
 ```shell
-uvx repo-census
-uvx repo-census --recursive
+uvx repo-census@latest
+uvx repo-census@latest --recursive
 ```
 
 Specify a search root and save a consolidated report:
 
 ```shell
-uvx repo-census --root C:\Repos --recursive --output census.md
+uvx repo-census@latest --root C:\Repos --recursive --output census.md
 ```
 
 Local observation does not require GitHub authentication.
@@ -36,15 +36,20 @@ Local observation does not require GitHub authentication.
 
 Authenticated GitHub collection supports configurable repository fleets
 and preserves observations in SQLite.
+Set `GITHUB_TOKEN` before collecting.
 
 ```shell
-uvx repo-census collect --config census.toml
-uvx repo-census report
+uvx repo-census@latest collect --config census.toml
+uvx repo-census@latest report
 ```
 
 ## See Also
 
 - [Usage](usage.md)
 - [Architecture](architecture.md)
-- [API](api.md)
-- [GitHub Repository](https://github.com/pup-pack/repo-census)
+- [API Reference](./api.md)
+- [Source Repository](https://github.com/pup-pack/repo-census)
+- [PyPI Package](https://pypi.org/project/repo-census/)
+- [Contributing](https://github.com/pup-pack/repo-census/blob/main/CONTRIBUTING.md)
+- [Changelog](https://github.com/pup-pack/repo-census/blob/main/CHANGELOG.md)
+- [Professional Upkeep of Projects (PUP) tools](https://github.com/pup-pack)

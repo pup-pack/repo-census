@@ -30,3 +30,41 @@ def test_collect_cli_accepts_repository_pattern() -> None:
         ["collect", "--owner", "denisecase", "--repo-pattern", "datafun-*"]
     )
     assert args.repo_pattern == "datafun-*"
+
+
+def test_report_without_database_explains_and_creates_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    database = tmp_path / "missing.sqlite3"
+
+    assert main(["report", "--database", str(database)]) == 1
+
+    assert "census database not found" in capsys.readouterr().err
+    assert not database.exists()
+
+
+def test_report_with_empty_database_explains(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    database = tmp_path / "census.sqlite3"
+    with CensusStore(database):
+        pass
+
+    assert main(["report", "--database", str(database)]) == 1
+    assert "no completed collection runs" in capsys.readouterr().err
+
+
+def test_collect_explains_a_config_with_the_wrong_structure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "test-only")
+    config = tmp_path / "census.toml"
+    config.write_text('owner = "someone"\n', encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(["collect", "--config", str(config)])
+
+    assert excinfo.value.code == 2
+    assert "requires a [collection] table" in capsys.readouterr().err
