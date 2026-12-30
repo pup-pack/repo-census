@@ -100,14 +100,17 @@ class GitHubClient:
         return [Repository.from_api(value) for value in values]
 
     def commits(self, repository: Repository, *, since: datetime) -> Iterator[Commit]:
-        """Return an iterator over commits for the given repository since the specified datetime."""
+        """Return the authenticated user's commits to the default branch since a datetime."""
+        login = self.verify_identity()
         if repository.default_branch is None:
             return iter(())
         try:
             values = self._paginate(
                 f"/repos/{repository.full_name}/commits",
                 {
-                    "author": self.verify_identity(),
+                    # WHY: Do not send GitHub's "author" filter. It left out commits
+                    #      whose email has the form ID+login@users.noreply.github.com,
+                    #      although GitHub names the user as their author.
                     "sha": repository.default_branch,
                     "since": since.isoformat().replace("+00:00", "Z"),
                 },
@@ -116,7 +119,12 @@ class GitHubClient:
             if "returned 409" in str(exc):
                 return iter(())
             raise
-        return (Commit.from_api(value) for value in values)
+        commits = (Commit.from_api(value) for value in values)
+        return (
+            commit
+            for commit in commits
+            if (commit.author_login or "").casefold() == login.casefold()
+        )
 
     def traffic(self, repository: Repository, kind: str) -> TrafficResult:
         """Return traffic statistics for the given repository and kind ('views' or 'clones')."""

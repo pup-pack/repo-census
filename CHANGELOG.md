@@ -11,6 +11,12 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Maintainer commits include those made with GitHub's `ID+login` noreply email address.
+  GitHub's `author` filter left them out. The next collection adds the missing commits
+  since the last successful run.
+
 ---
 
 ## [0.1.0] - 2026-12-29

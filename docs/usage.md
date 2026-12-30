@@ -45,22 +45,20 @@ classification, and the actual author login is retained.
 
 For Version 1, "maintainer activity" has a precise API-level meaning:
 
-- GitHub's commits endpoint is queried with `author=denisecase`.
+- A commit counts when GitHub's response names `denisecase` in `author.login`.
 - The query is restricted to the repository's current default branch. Work that exists only on
   another branch is not included.
-- `author` is GitHub's commit-author filter, not its committer filter. A commit authored by
-  `denisecase` may count even when another identity committed it; merely committing or merging a
+- The query does not use GitHub's `author` filter. That filter left out commits whose email has the
+  form `ID+denisecase@users.noreply.github.com`, although GitHub names `denisecase` as their author.
+- The author counts, not the committer. A commit authored by `denisecase` may count even when another identity committed it; merely committing or merging a
   commit authored by someone else does not make it a `denisecase` author commit.
-- GitHub performs the author attribution. The collector does not independently require the
-  returned `author.login` field to equal `denisecase`.
 - GitHub may associate an author email with the account. Commits made with an email GitHub does
   not associate with `denisecase` may be absent.
 - Reports place commits in the 30-, 90-, and 365-day windows using the commit's `committed_at`
   timestamp, not its authored timestamp.
 
 These rules also apply to merge, squash, automated, and bot-created commits: inclusion depends on
-the commit author identity GitHub returns for the `author=denisecase` query, not who clicked merge
-or initiated an automation.
+the author that GitHub names for the commit, not who clicked merge or initiated an automation.
 
 ## Report
 

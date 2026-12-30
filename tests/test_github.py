@@ -86,6 +86,17 @@ def test_repository_discovery_paginates(repository_payload: dict[str, Any]) -> N
     assert requested_pages == ["1", "2"]
 
 
+def commit_payload(sha: str, author: dict[str, Any] | None) -> dict[str, Any]:
+    return {
+        "sha": sha,
+        "author": author,
+        "commit": {
+            "author": {"date": "2026-08-01T00:00:00Z"},
+            "committer": {"date": "2026-08-01T01:00:00Z"},
+        },
+    }
+
+
 def test_commits_are_filtered_by_author_and_default_branch(
     repository: Repository,
 ) -> None:
@@ -96,23 +107,38 @@ def test_commits_are_filtered_by_author_and_default_branch(
         return httpx.Response(
             200,
             json=[
-                {
-                    "sha": "abc",
-                    "author": {"login": "denisecase"},
-                    "commit": {
-                        "author": {"date": "2026-08-01T00:00:00Z"},
-                        "committer": {"date": "2026-08-01T01:00:00Z"},
-                    },
-                }
+                commit_payload("mine", {"login": "denisecase"}),
+                commit_payload("mine-other-case", {"login": "DeniseCase"}),
+                commit_payload("bot", {"login": "dependabot[bot]"}),
+                commit_payload("unlinked", None),
             ],
         )
 
     commits = list(
         client(handler).commits(repository, since=datetime(2026, 1, 1, tzinfo=UTC))
     )
-    assert commits[0].sha == "abc"
-    assert seen[0].url.params["author"] == "denisecase"
+    assert [commit.sha for commit in commits] == ["mine", "mine-other-case"]
+    # GitHub's author filter leaves out some of the user's commits.
+    assert "author" not in seen[0].url.params
     assert seen[0].url.params["sha"] == "main"
+
+
+def test_commits_after_a_page_of_other_authors_are_found(
+    repository: Repository,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params["page"] == "1":
+            return httpx.Response(
+                200, json=[commit_payload("bot", {"login": "dependabot[bot]"})] * 100
+            )
+        return httpx.Response(
+            200, json=[commit_payload("mine", {"login": "denisecase"})]
+        )
+
+    commits = client(handler).commits(
+        repository, since=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+    assert [commit.sha for commit in commits] == ["mine"]
 
 
 def test_empty_repository_has_no_commits(repository: Repository) -> None:
