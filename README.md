@@ -73,6 +73,17 @@ uvx repo-census@latest collect --config census.toml
 
 The default historical database is `data/census.sqlite3`.
 
+## Example Data Collection
+
+- Repository visibility, permissions, and latest push timestamps.
+- Maintainer commits over 30-, 90-, and 365-day windows.
+- Repository views and clone counts with observation timestamps.
+- GitHub aggregate unique counts without summing daily unique values.
+- Open pull request counts, Dependabot counts, and age of oldest open PR.
+- Individual pull request titles, authors, and creation timestamps.
+- Direct links to repositories and individual pull requests.
+- Explicit reporting of partial collection runs and unavailable observations.
+
 ## Annotations
 
 [.annotations/annotations.md](https://github.com/pup-pack/repo-census/blob/main/.annotations/annotations.md)
