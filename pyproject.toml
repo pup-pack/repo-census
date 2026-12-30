@@ -181,13 +181,3 @@ cache-keys = [
     { file = "pyproject.toml" },
     { git = { commit = true, tags = true } },
 ]
-
-# === TOOL: RUFF ===
-
-[tool.ruff]
-line-length = 100
-
-# === TOOL: PYTEST ===
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]

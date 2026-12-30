@@ -1,6 +1,7 @@
 # Changelog
 
-<!-- markdownlint-disable MD024 -->
+<!-- markdownlint-disable MD013 (long line) -->
+<!-- markdownlint-disable MD024 (repeated sections) -->
 
 All notable changes to this project will be documented in this file.
 
@@ -143,9 +144,7 @@ Recommended. Check docs. CTRL+c to quit.
 uv run python -m zensical serve
 ```
 
-Verify build.
-
-<!-- markdownlint-disable MD013 -->
+Required. Verify build.
 
 ```shell
 uv run python -c "import shutil; from pathlib import Path; shutil.rmtree(Path('dist'), ignore_errors=True)"
@@ -157,21 +156,35 @@ uvx twine check dist/*
 uvx --from (Get-Item dist/*.whl).FullName repo-census --version
 ```
 
-<!-- markdownlint-enable MD013 -->
-
 ### Task 3. Commit, push, tag
 
 ```shell
-git add -A
+git add .
 git commit -m "Prepare X.Y.Z"
 git push -u origin main
 ```
 
-Verify actions run on GitHub. After success:
+Verify actions run on GitHub. After success
+the following commands are the equivalent of:
 
 ```shell
-git tag vX.Y.Z -m "X.Y.Z"
-git push origin vX.Y.Z
+# git tag vX.Y.Z -m "X.Y.Z"
+# git push origin vX.Y.Z
+```
+
+```shell
+uvx pup-check@latest
+if ($LASTEXITCODE -ne 0) { throw "Repository validation failed" }
+
+$version = uv run --no-sync python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['hatch']['version']['fallback-version'])"
+if ($LASTEXITCODE -ne 0 -or -not $version) { throw "Cannot read project version" }
+
+$tag = "v$version"
+
+git tag -a $tag -m $version
+if ($LASTEXITCODE -ne 0) { throw "Tag creation failed" }
+
+git push origin $tag
 ```
 
 ### Task 4. Verify Publication
@@ -225,4 +238,5 @@ git push origin :refs/tags/vX.Y.Z
 [0.1.1]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.1
 [0.1.0]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.0
 
-<!-- markdownlint-enable MD024 -->
+<!-- markdownlint-enable MD013 (long line) -->
+<!-- markdownlint-enable MD024 (repeated sections) --> -->

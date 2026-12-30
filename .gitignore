@@ -347,7 +347,7 @@ docs/assets/data/guide-context.json
 docs/app/
 
 
-# Local census configuration and observations
+# CUSTOM: Local census configuration and observations
 census.toml
 data/
 reports/
