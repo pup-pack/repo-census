@@ -482,3 +482,111 @@ def test_version_1_database_migrates_without_losing_history(
     assert version == "4"
     assert report["repositories"][0]["name"] == "example"
     assert report["repositories"][0]["open_pull_requests"]["status"] == "not_collected"
+
+
+def test_summary_starts_the_report_with_key_numbers(
+    tmp_path: Path, repository: Repository
+) -> None:
+    second = replace(
+        repository,
+        github_id=801,
+        owner_login="Example-Org",
+        name="second",
+        full_name="Example-Org/second",
+        html_url="https://github.com/Example-Org/second",
+    )
+    observed = "2026-08-18T12:01:00Z"
+    with CensusStore(tmp_path / "census.db") as store:
+        run = store.start_run("2026-08-18T12:00:00Z", "denisecase", 365)
+        with store.transaction():
+            for item, commit_count, clones in ((repository, 1, 1200), (second, 2, 34)):
+                store.record_repository(run, observed, item)
+                store.record_commits(
+                    run,
+                    item.github_id,
+                    iter(
+                        Commit(f"sha-{index}", "denisecase", None, observed)
+                        for index in range(commit_count)
+                    ),
+                )
+                store.set_commit_result(run, item.github_id, "available")
+                store.record_traffic(
+                    run,
+                    item.github_id,
+                    "clones",
+                    observed,
+                    TrafficResult("available", clones, 9),
+                )
+            store.record_traffic(
+                run,
+                repository.github_id,
+                "views",
+                observed,
+                TrafficResult("forbidden", error="Must have push access"),
+            )
+            store.record_pull_requests(
+                run,
+                repository,
+                observed,
+                PullRequestResult(
+                    "available",
+                    (
+                        pull_request(1, author="dependabot[bot]", dependabot=True),
+                        pull_request(2, created_at="2026-07-04T00:00:00Z"),
+                    ),
+                ),
+            )
+            store.record_pull_requests(
+                run, second, observed, PullRequestResult("unavailable", error="off")
+            )
+        store.finish_run(run, "2026-08-18T12:02:00Z", "successful")
+        report = build_report(store)
+
+    totals = report["summary"]["totals"]
+    assert (totals["repositories"], totals["commits_30_days"]) == (2, 3)
+    assert (totals["total_open"], totals["other_open"]) == (2, 1)
+    assert totals["total_open_observed"] == 1
+    # Values that were not observed are never reported as zero.
+    assert totals["views"] is None
+
+    markdown = render_markdown(report)
+    assert "| **2** | **3** | **2** | **1,234** | **not observed** |" in markdown
+    assert "| 2 owners | in 2 repositories | 1 not from Dependabot |" in markdown
+    assert (
+        "[denisecase/example](https://github.com/denisecase/example/pulls) | 1 | 2026-07-04 |"
+        in markdown
+    )
+    assert "| [Example-Org](#example-org) | 1 | 2 | not observed | 34 |" in markdown
+    assert markdown.index("## Summary") < markdown.index("## Open Pull Request Summary")
+    most_active = [item["full_name"] for item in report["summary"]["most_active"]]
+    assert most_active == ["Example-Org/second", "denisecase/example"]
+
+
+def test_summary_of_an_empty_run(tmp_path: Path) -> None:
+    with CensusStore(tmp_path / "census.db") as store:
+        run = store.start_run("2026-08-18T12:00:00Z", "denisecase", 365)
+        store.finish_run(run, "2026-08-18T12:02:00Z", "successful")
+        markdown = render_markdown(build_report(store))
+    assert markdown.count("None observed in this run.") == 4
+
+
+def test_ranked_lists_are_short(tmp_path: Path, repository: Repository) -> None:
+    observed = "2026-08-18T12:01:00Z"
+    with CensusStore(tmp_path / "census.db") as store:
+        run = store.start_run("2026-08-18T12:00:00Z", "denisecase", 365)
+        with store.transaction():
+            for index in range(12):
+                item = replace(
+                    repository, github_id=900 + index, full_name=f"denisecase/r{index}"
+                )
+                store.record_repository(run, observed, item)
+                store.record_traffic(
+                    run,
+                    item.github_id,
+                    "clones",
+                    observed,
+                    TrafficResult("available", index, index),
+                )
+        store.finish_run(run, "2026-08-18T12:02:00Z", "successful")
+        cloned = build_report(store)["summary"]["most_cloned"]
+    assert [item["clones"] for item in cloned] == [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]

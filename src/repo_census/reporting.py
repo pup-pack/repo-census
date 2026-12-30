@@ -7,6 +7,9 @@ from typing import Any
 
 from .persistence import CensusStore
 
+# WHY: Short lists keep the start of the report easy to scan.
+TOP_LIMIT = 10
+
 
 def build_report(store: CensusStore) -> dict[str, Any]:
     """Build a deterministic census report from the given store."""
@@ -100,6 +103,7 @@ def build_report(store: CensusStore) -> dict[str, Any]:
             "repo_pattern": run["repo_pattern"],
             "error": run["error"],
         },
+        "summary": _build_summary(repositories),
         "owner_collection_results": owner_results,
         "open_pull_request_summary": open_pull_request_summary,
         "repositories": repositories,
@@ -219,6 +223,79 @@ def _pull_requests_for_run(
     }
 
 
+def _build_summary(repositories: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return key numbers and short ranked lists for the start of the report."""
+    rows = [_summary_row(repository) for repository in repositories]
+    owners = [
+        {"owner": owner, **_totals([row for row in rows if row["owner"] == owner])}
+        for owner in dict.fromkeys(row["owner"] for row in rows)
+    ]
+    owners.sort(key=lambda item: (-item["commits_30_days"], item["owner"].casefold()))
+    return {
+        "owner_count": len(owners),
+        "totals": _totals(rows),
+        "owners": owners,
+        "other_pull_requests": _top(rows, "other_open", limit=None),
+        "most_active": _top(rows, "commits_30_days"),
+        "most_cloned": _top(rows, "clones"),
+    }
+
+
+def _summary_row(repository: dict[str, Any]) -> dict[str, Any]:
+    """Return the values of one repository that the summary uses.
+
+    A value is None when it was not observed, so it is never reported as zero.
+    """
+    pull_requests = repository["open_pull_requests"]
+    others = [item for item in pull_requests["pull_requests"] if not item["dependabot"]]
+    observed = pull_requests["total_open"] is not None
+    traffic = repository["traffic"]
+    return {
+        "owner": repository["owner"],
+        "full_name": repository["full_name"],
+        "url": repository["url"],
+        "commits_30_days": repository["maintainer_activity"]["commits_30_days"],
+        "last_commit_at": repository["maintainer_activity"]["last_commit_at"],
+        "total_open": pull_requests["total_open"],
+        "other_open": len(others) if observed else None,
+        "oldest_other_created_at": min(
+            (item["created_at"] for item in others), default=None
+        ),
+        "views": traffic["views"].get("aggregate_count"),
+        "clones": traffic["clones"].get("aggregate_count"),
+        "unique_clones": traffic["clones"].get("aggregate_uniques"),
+    }
+
+
+def _totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return totals and the number of repositories behind each one.
+
+    OBS: Unique visitors and cloners are not added up. One person may appear in
+         several repositories.
+    """
+    totals: dict[str, Any] = {
+        "repositories": len(rows),
+        "active_repositories": sum(1 for row in rows if row["commits_30_days"]),
+        "commits_30_days": sum(row["commits_30_days"] for row in rows),
+    }
+    for key in ("total_open", "other_open", "views", "clones"):
+        values = [row[key] for row in rows if row[key] is not None]
+        totals[key] = sum(values) if values else None
+        totals[f"{key}_observed"] = len(values)
+    return totals
+
+
+def _top(
+    rows: list[dict[str, Any]], key: str, *, limit: int | None = TOP_LIMIT
+) -> list[dict[str, Any]]:
+    """Return the repositories with the highest nonzero values, highest first."""
+    ranked = sorted(
+        (row for row in rows if row[key]),
+        key=lambda row: (-row[key], row["full_name"].casefold()),
+    )
+    return ranked[:limit]
+
+
 def _pull_request_summary_sort_key(item: dict[str, Any]) -> tuple[int, int, str]:
     return (
         -int(item["dependabot_open"] > 0),
@@ -247,6 +324,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     if run["repo_pattern"] is not None:
         lines[5:5] = [f"Repository pattern: `{run['repo_pattern']}`  "]
+    lines.extend(_summary_lines(report["summary"]))
     summary = report["open_pull_request_summary"]
     lines.extend(["## Open Pull Request Summary", ""])
     if summary:
@@ -315,6 +393,111 @@ def render_markdown(report: dict[str, Any]) -> str:
                 )
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _summary_lines(summary: dict[str, Any]) -> list[str]:
+    """Render the key numbers, section links, and short lists."""
+    totals = summary["totals"]
+    numbers = ("commits_30_days", "total_open", "clones", "views")
+    details = [
+        f"{summary['owner_count']} owners",
+        f"in {totals['active_repositories']} repositories",
+        f"{_number(totals['other_open'])} not from Dependabot",
+        _coverage(totals, "clones"),
+        _coverage(totals, "views"),
+    ]
+    lines = [
+        "## Summary",
+        "",
+        "| Repositories | Commits, 30 days | Open pull requests | Recent clones | Recent views |",
+        "| :---: | :---: | :---: | :---: | :---: |",
+        f"| **{_number(totals['repositories'])}** | "
+        + " | ".join(f"**{_number(totals[key])}**" for key in numbers)
+        + " |",
+        f"| {' | '.join(details)} |",
+        "",
+        (
+            "Go to: [Pull Requests Not from Dependabot](#pull-requests-not-from-dependabot)"
+            " · [Most Active Repositories](#most-active-repositories)"
+            " · [Most Cloned Repositories](#most-cloned-repositories)"
+            " · [Owners](#owners)"
+            " · [Open Pull Request Summary](#open-pull-request-summary)"
+        ),
+        "",
+        "### Pull Requests Not from Dependabot",
+        "",
+    ]
+    lines += _table(
+        ("Repository", "Pull requests", "Oldest"),
+        [
+            (
+                f"[{row['full_name']}]({row['url']}/pulls)",
+                _number(row["other_open"]),
+                row["oldest_other_created_at"][:10],
+            )
+            for row in summary["other_pull_requests"]
+        ],
+    )
+    lines += ["### Most Active Repositories", ""]
+    lines += _table(
+        ("Repository", "Commits, 30 days", "Latest"),
+        [
+            (
+                f"[{row['full_name']}]({row['url']})",
+                _number(row["commits_30_days"]),
+                row["last_commit_at"][:10],
+            )
+            for row in summary["most_active"]
+        ],
+    )
+    lines += [
+        "### Most Cloned Repositories",
+        "",
+        "Clones include automated workflows, such as builds that download a repository.",
+        "",
+    ]
+    lines += _table(
+        ("Repository", "Clones", "Unique"),
+        [
+            (
+                f"[{row['full_name']}]({row['url']})",
+                _number(row["clones"]),
+                _number(row["unique_clones"]),
+            )
+            for row in summary["most_cloned"]
+        ],
+    )
+    lines += ["### Owners", "", "Select an owner to go to its repositories.", ""]
+    lines += _table(
+        ("Owner", "Repositories", "Commits, 30 days", "Open pull requests", "Clones"),
+        [
+            (
+                f"[{row['owner']}](#{row['owner'].lower()})",
+                _number(row["repositories"]),
+                _number(row["commits_30_days"]),
+                _number(row["total_open"]),
+                _number(row["clones"]),
+            )
+            for row in summary["owners"]
+        ],
+    )
+    return lines
+
+
+def _table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
+    """Render a table with a text column followed by number columns."""
+    if not rows:
+        return ["None observed in this run.", ""]
+    divider = ("---", *("---:" for _ in header[1:]))
+    return [*(f"| {' | '.join(row)} |" for row in (header, divider, *rows)), ""]
+
+
+def _number(value: int | None) -> str:
+    return "not observed" if value is None else f"{value:,}"
+
+
+def _coverage(totals: dict[str, Any], key: str) -> str:
+    return f"from {totals[f'{key}_observed']:,} repositories"
 
 
 def _activity_line(activity: dict[str, Any]) -> str:

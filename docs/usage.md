@@ -71,7 +71,15 @@ uv run repo-census report --format json --output reports/census.json
 
 Markdown and JSON are generated deterministically from SQLite. Reports group repositories by
 owner and show maintainer commit counts over 30, 90, and 365 days, GitHub traffic, and detailed
-open pull requests. A fleet-level open-PR summary appears near the top and includes only
+open pull requests.
+
+The report starts with a summary: key numbers, pull requests not from Dependabot, the ten most
+active and most cloned repositories, and totals for each owner with links to its repositories.
+Totals include only observed values. When nothing was observed, the summary says `not observed`
+instead of zero. Unique counts are not totaled, because one person may appear in several
+repositories.
+
+A fleet-level open-PR summary appears near the top and includes only
 repositories with observed open PRs. It orders repositories with Dependabot PRs first, then by
 oldest open PR age descending, then by full repository name.
 
