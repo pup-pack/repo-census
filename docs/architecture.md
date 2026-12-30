@@ -78,6 +78,8 @@ examined. The actual author login is preserved independently of the derived indi
   count distinguishes zero from one or more open PRs.
 - Pull-request `forbidden`, `unavailable`, and `error` retain the same HTTP/processing meanings
   and make the overall collection run partial without stopping later repositories.
+- Pull requests that are turned off in the repository settings are recorded as `unavailable` with
+  that reason. They are not requested and do not make the run partial.
 
 ## Reporting and Future Classification
 

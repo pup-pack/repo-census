@@ -316,3 +316,35 @@ def test_repository_name_pattern_filter(
         ).fetchone()[0]
     assert names == expected
     assert stored_pattern == repo_pattern
+
+
+@pytest.mark.parametrize(
+    ("has_pull_requests", "expected"), [(False, "successful"), (True, "partial")]
+)
+def test_only_pull_requests_turned_off_keep_the_run_successful(
+    tmp_path: Path,
+    repository: Repository,
+    has_pull_requests: bool,
+    expected: str,
+) -> None:
+    class UnavailableGitHub(FakeGitHub):
+        def open_pull_requests(self, repository: Repository) -> PullRequestResult:
+            return PullRequestResult("unavailable", error="reason")
+
+    github = UnavailableGitHub(replace(repository, has_pull_requests=has_pull_requests))
+    now = datetime(2026, 8, 18, 12, tzinfo=UTC)
+    with CensusStore(tmp_path / "census.db") as store:
+        run = Collector(github, store, clock=lambda: now).collect(
+            owners=("denisecase",)
+        )
+        assert (
+            store.connection.execute(
+                "SELECT status FROM collection_runs WHERE id=?", (run,)
+            ).fetchone()[0]
+            == expected
+        )
+        result = store.connection.execute(
+            "SELECT open_count, error FROM pull_request_collection_results"
+        ).fetchone()
+        # An unknown count is never stored as zero.
+        assert tuple(result) == (None, "reason")

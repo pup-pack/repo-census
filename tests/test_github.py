@@ -286,3 +286,21 @@ def test_pull_request_transport_failure_is_recorded(repository: Repository) -> N
     result = client(fail).open_pull_requests(repository)
     assert result.status == "error"
     assert result.error == "offline"
+
+
+def test_pull_requests_turned_off_are_not_requested(
+    repository_payload: dict[str, Any],
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"unexpected request: {request.url}")
+
+    repository = Repository.from_api({**repository_payload, "has_pull_requests": False})
+    result = client(handler).open_pull_requests(repository)
+    assert result.status == "unavailable"
+    assert result.error == "turned off in the repository settings"
+
+
+def test_pull_requests_are_on_unless_github_says_otherwise(
+    repository: Repository,
+) -> None:
+    assert repository.has_pull_requests

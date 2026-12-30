@@ -170,6 +170,11 @@ class GitHubClient:
 
     def open_pull_requests(self, repository: Repository) -> PullRequestResult:
         """Return every open pull request without modifying the repository."""
+        if not repository.has_pull_requests:
+            # WHY: GitHub returns 404 when the owner turned pull requests off.
+            return PullRequestResult(
+                status="unavailable", error="turned off in the repository settings"
+            )
         try:
             values = self._paginate(
                 f"/repos/{repository.full_name}/pulls",

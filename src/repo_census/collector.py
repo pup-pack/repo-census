@@ -131,7 +131,11 @@ class Collector:
                         ValueError,
                     ) as exc:
                         pull_requests = PullRequestResult("error", error=str(exc))
-                    if pull_requests.status != "available":
+                    # WHY: Pull requests that the owner turned off are not a failure.
+                    if (
+                        pull_requests.status != "available"
+                        and repository.has_pull_requests
+                    ):
                         partial = True
                     with self.store.transaction():
                         self.store.record_pull_requests(

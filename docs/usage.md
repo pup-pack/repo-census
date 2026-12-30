@@ -97,6 +97,10 @@ For pull requests, `available` plus a stored count distinguishes a successful ze
 one or more open PRs. `forbidden`, `unavailable`, and `error` mean the PR inventory could not be
 collected and make the run partial; they never appear as zero.
 
+When a repository has pull requests turned off in its settings, the census does not request them.
+The report shows `unavailable — turned off in the repository settings`, and the run is not partial
+for that reason.
+
 Authentication and identity verification happen before run creation, so authentication failures
 do not create collection-run records.
 

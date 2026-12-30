@@ -29,6 +29,7 @@ class Repository:
     pushed_at: str | None
     permission_role: str | None
     permissions: dict[str, bool] | None
+    has_pull_requests: bool = True
 
     @classmethod
     def from_api(cls, value: dict[str, Any]) -> Repository:
@@ -65,6 +66,7 @@ class Repository:
             pushed_at=value.get("pushed_at"),
             permission_role=value.get("role_name"),
             permissions=permissions,
+            has_pull_requests=bool(value.get("has_pull_requests", True)),
         )
 
 
