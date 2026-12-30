@@ -13,6 +13,16 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ---
 
+## [0.1.2] - 2026-12-29
+
+### Fixed
+
+- A run limited with `--owner` or `--repo-pattern` no longer causes later full runs
+  to skip commits in the other repositories.
+- After an owner is added, the next full run uses the full lookback.
+
+---
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed
@@ -166,7 +176,8 @@ git push origin :refs/tags/vX.Z.Y
 
 ## Links
 
-[Unreleased]: https://github.com/pup-pack/repo-census/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/pup-pack/repo-census/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.2
 [0.1.1]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.1
 [0.1.0]: https://github.com/pup-pack/repo-census/releases/tag/v0.1.0
 

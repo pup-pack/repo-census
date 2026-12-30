@@ -1,6 +1,6 @@
 """persistence.py - Append-oriented SQLite persistence for census observations."""
 
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 import json
@@ -433,12 +433,26 @@ class CensusStore:
             ),
         )
 
-    def last_successful_started_at(self) -> datetime | None:
-        """Return the start time of the last successful collection run, or None if none exists."""
-        row = self.connection.execute(
-            "SELECT started_at FROM collection_runs WHERE status='successful' "
-            "ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        if row is None:
-            return None
-        return datetime.fromisoformat(str(row["started_at"]))
+    def last_successful_started_at(self, owners: Iterable[str]) -> datetime | None:
+        """Return the start of the last successful run that fully covered the owners.
+
+        WHY: A run limited by owner or repository pattern did not read the other
+             repositories. Starting from its date would skip their commits.
+        """
+        needed = {owner.casefold() for owner in owners}
+        runs = self.connection.execute(
+            "SELECT id, started_at FROM collection_runs "
+            "WHERE status='successful' AND repo_pattern IS NULL ORDER BY id DESC"
+        ).fetchall()
+        for run in runs:
+            covered = {
+                str(row["owner_login"]).casefold()
+                for row in self.connection.execute(
+                    "SELECT owner_login FROM owner_collection_results "
+                    "WHERE run_id=? AND status='successful'",
+                    (run["id"],),
+                )
+            }
+            if needed <= covered:
+                return datetime.fromisoformat(str(run["started_at"]))
+        return None

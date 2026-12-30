@@ -30,9 +30,11 @@ option preserves the full-census behavior and includes every visible repository 
 configured owners. Scoped runs retain the pattern in collection-run metadata so reports and the
 historical database show that the inventory was intentionally filtered.
 
-The initial commit query looks back 365 days by default. Later successful collections begin at
-the previous successful collection with a one-day overlap, while still respecting the requested
-maximum lookback. Commits are deduplicated by repository and SHA.
+The initial commit query looks back 365 days by default. Later collections begin at
+the last successful collection that covered every selected owner without `--repo-pattern`, with a
+one-day overlap, while still respecting the requested maximum lookback. A run limited with `--owner`
+or `--repo-pattern` therefore never causes a later full run to skip commits. After an owner is added,
+the next full run uses the full lookback. Commits are deduplicated by repository and SHA.
 
 For every included repository, Version 2 also reads all pages of GitHub's pull-request endpoint
 with `state=open`. This is strictly read-only: the application cannot approve, merge, close,

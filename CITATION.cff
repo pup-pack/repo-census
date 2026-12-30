@@ -12,7 +12,7 @@ type: software
 title: "repo-census"
 
 # Set version and date-released to match latest git tag or release.
-version: "0.1.1"
+version: "0.1.2"
 date-released: "2026-12-29"
 
 authors:

@@ -66,7 +66,9 @@ class Collector:
         run_id = self.store.start_run(
             utc_text(started), login, lookback_days, repo_pattern
         )
-        baseline = self.store.last_successful_started_at()
+        baseline = self.store.last_successful_started_at(
+            owners or self.github.configured_owners()
+        )
         since = started - timedelta(days=lookback_days)
         if baseline is not None:
             since = max(since, baseline - timedelta(days=1))

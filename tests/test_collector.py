@@ -348,3 +348,53 @@ def test_only_pull_requests_turned_off_keep_the_run_successful(
         ).fetchone()
         # An unknown count is never stored as zero.
         assert tuple(result) == (None, "reason")
+
+
+FULL = ("denisecase", "example-org")
+
+
+class OneRepositoryGitHub(FakeGitHub):
+    """Only the first owner has a repository."""
+
+    def repositories_for_owner(self, owner: str) -> list[Repository]:
+        return [self.repository] if owner.casefold() == "denisecase" else []
+
+
+@pytest.mark.parametrize(
+    ("earlier_owners", "earlier_pattern", "expected"),
+    [
+        (FULL, None, datetime(2026, 7, 31, 12, tzinfo=UTC)),
+        # Owner logins are compared without regard to case.
+        (("DeniseCase", "Example-Org"), None, datetime(2026, 7, 31, 12, tzinfo=UTC)),
+        # A limited run, or one before an owner was added, does not move the date.
+        (("denisecase",), None, datetime(2025, 8, 10, 12, tzinfo=UTC)),
+        (FULL, "exam*", datetime(2025, 8, 10, 12, tzinfo=UTC)),
+    ],
+)
+def test_only_runs_that_cover_every_owner_move_the_start_date(
+    tmp_path: Path,
+    repository: Repository,
+    earlier_owners: tuple[str, ...],
+    earlier_pattern: str | None,
+    expected: datetime,
+) -> None:
+    github = OneRepositoryGitHub(repository)
+    with CensusStore(tmp_path / "census.db") as store:
+        first = datetime(2026, 8, 1, 12, tzinfo=UTC)
+        Collector(github, store, clock=lambda: first).collect(
+            owners=earlier_owners, repo_pattern=earlier_pattern
+        )
+        second = datetime(2026, 8, 10, 12, tzinfo=UTC)
+        Collector(github, store, clock=lambda: second).collect(owners=FULL)
+    assert github.since[-1] == expected
+
+
+def test_limited_run_does_not_hide_an_earlier_full_run(
+    tmp_path: Path, repository: Repository
+) -> None:
+    github = OneRepositoryGitHub(repository)
+    with CensusStore(tmp_path / "census.db") as store:
+        for day, owners in ((1, FULL), (5, ("denisecase",)), (10, FULL)):
+            now = datetime(2026, 8, day, 12, tzinfo=UTC)
+            Collector(github, store, clock=lambda now=now: now).collect(owners=owners)
+    assert github.since[-1] == datetime(2026, 7, 31, 12, tzinfo=UTC)
