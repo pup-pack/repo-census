@@ -118,4 +118,5 @@ The default historical database is `data/census.sqlite3`.
 
 ## PUP Pack
 
-[Professional Upkeep of Projects (PUP) tools](https://github.com/pup-pack)
+This command-line tool is part of the
+[Professional Upkeep of Projects (PUP) tools](https://github.com/pup-pack).

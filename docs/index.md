@@ -52,4 +52,8 @@ uvx repo-census@latest report
 - [PyPI Package](https://pypi.org/project/repo-census/)
 - [Contributing](https://github.com/pup-pack/repo-census/blob/main/CONTRIBUTING.md)
 - [Changelog](https://github.com/pup-pack/repo-census/blob/main/CHANGELOG.md)
-- [Professional Upkeep of Projects (PUP) tools](https://github.com/pup-pack)
+
+## PUP Pack
+
+This command-line tool is part of the
+[Professional Upkeep of Projects (PUP) tools](https://github.com/pup-pack).
